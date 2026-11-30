@@ -3,7 +3,7 @@ name: gongqi-bianpai
 slug: gongqi-bianpai
 displayName: 施工工期编排 · 从合同节点到日周月计划
 summary: "给开工日期、合同工期和图纸工程量，排出可考核的四级计划（总/年/月/周）＋节点台账，出横道图、双代号/单代号网络图（关键线路、六参数）、前锋线与资源图，可导出 Excel、Word、MS Project、CSV；也能反过来把任何一张见过的计划表转成你要的类型。"
-version: 1.3.2
+version: 1.3.3
 platforms: [macos, windows, linux]
 author: lis
 license: CC-BY-NC-SA-4.0（作者本人及作者授权的官方渠道除外：作者在任何机器使用不受限；商用授权仅经作者官方 Pay Skill 渠道提供）
@@ -47,24 +47,16 @@ agent_created: true
 只要说"这事"，说的都是同一个编号。这是能对账、能回写、能联动的前提。
 没有编号，几张表就只是"看着都像"，改一处不会联动。
 
-| 环节 | 数据流 |
-|---|---|
-| 日报（现场填实际） | 按任务编号填「实际人数、完成情况、滞后天数」 |
-| ↓ 回写 | `rolling.py --fill 日报-已填.xlsx` 只认编号，不按名称模糊匹配 |
-| 任务台账 | 实际开始/完成、状态、偏差，唯一真值 |
-| ↓ 派生 | 周计划（上周实绩/本周/下周预排）、月计划（上月完成/本月）、总计划前锋线 |
-| ↓ 派生 | 专项计划（每行带「关联任务编号」，日期由台账推导） |
+数据流是一条线：日报按编号填实际 → `rolling.py --fill` 回写台账（只认编号，不按名称模糊匹配）→
+台账成唯一真值 → 派生周计划/月计划/前锋线/专项计划。专用表名和字段见 `references/四级计划规范.md`。
 
 前提检查：`link_check.py` 八项（主键完整 / 视图同源 / 无孤儿 / 无漏项 / 节点完备 /
 节点同源 / 节点顺序 / 扰动联动）。改主计划后重跑一次，八项全 PASS 才算联动成立。
 
 **三级节点不是"另外一张表"，是同一批工作上的时点。** 手册 3.4.3.2 把节点分成三级，
 2024 版 3.4.3.1 又逐级写明"总/年/月计划需体现一、二、三级节点，**月计划一级节点加粗**"。
-所以：
-- 级别唯一来源 `assets/nodes-residential.json`（每个节点写清锚定工作、取开始还是完成、依据哪条手册）；
-- 日期只取 CPM 结果，不另算——计划一动，节点跟着动，不会出现"计划改了节点没改"；
-- 视觉上：一级＝加粗深红＋◆、二级＝加粗深蓝＋◇、三级＝常规深灰；甘特条颜色同样按级别；
-- 关键线路**不再用加粗**表达，改用「关键」列 ★ 与条下中粗边框，避免两个信息抢一个通道。
+所以：级别唯一来源 `assets/nodes-residential.json`；日期只取 CPM 结果不另算（改计划节点自动跟着动）；
+一级＝加粗深红＋◆、二级＝加粗深蓝＋◇、三级＝常规深灰；关键线路**不用加粗**表达，改用「关键」列 ★。
 
 **节点分四种时间来源（`at`），写清楚才不会各算一套：**
 
@@ -92,8 +84,7 @@ agent_created: true
 才需要工程量。两者前置条件完全不同，先判再干：
 
 ```bash
-python3 scripts/intake.py --ask "用户原话"            # 自动判 dates / quantity
-python3 scripts/intake.py --need quantity --drawings 图纸目录 --install
+python3 scripts/intake.py --ask "用户原话"      # 自动判 dates / quantity
 ```
 
 | 深度 | 要什么 | 出什么 | 不要什么 |
@@ -127,20 +118,12 @@ python3 scripts/intake.py --need quantity --drawings 图纸目录 --install
 节点清单、管控级别、完成标准、验证资料各不相同。
 
 ```bash
-python3 scripts/modules.py --list                          # 13 类业态及节点数
-python3 scripts/modules.py --biz 医疗卫生 -o 交付 --format xlsx,docx
-python3 scripts/modules.py --biz residential --audit 项目配置.json \
-        --ledger 任务台账.json --nodes 三级节点台账.xlsx -o 业态对照.xlsx
+python3 scripts/modules.py --list          # 13 类业态及节点数
 ```
 
-| 业态 | 节点 | 业态 | 节点 |
-|---|---|---|---|
-| 超高层 | 253 | 商业 | 163 |
-| 会展 | 211 | 厂房 | 160 |
-| 大剧院 | 194 | 文旅 | 123 |
-| 医疗卫生 | 182 | 住宅 | 87 |
-| 体育场 | 181 | 写字楼 | 67 |
-| 酒店 | 179 | 体育馆 / 机场 | 173 / 167 |
+13 类业态节点数：超高层 253｜会展 211｜大剧院 194｜医疗卫生 182｜体育场 181｜酒店 179｜
+体育馆 173｜机场 167｜商业 163｜厂房 160｜文旅 123｜住宅 87｜写字楼 67（合计 2140）。
+`modules.py --list` 现查。
 
 `plan_engine.py` 的默认骨架是住宅那份（`assets/wbs-template-residential.json`，
 40 条分部级任务、四级计划）。配置里写 `"type": "医院"` **不会**换骨架——
@@ -160,17 +143,16 @@ python3 scripts/modules.py --biz residential --audit 项目配置.json \
 
 ### 第 2 步 取工程量（有图纸才做）
 
+> 本节起每步只留一条入口命令；参数变体、多档位用法统一见 `references/命令速查.md`。
+
 **不得自己解 DWG**。走契约：
 
 ```bash
-# 1) 识图（本机，同图只做一次）——两级：先 scan 出详情，再按专业出候选
-CAD=~/.workbuddy/skills/@user_43faedd6/cad-file-reader
-"$CAD/scripts/cad_scan.sh" 结构图.dwg --detail-json 结构详情.json
-"$CAD/scripts/cad_structural_geometry.sh" 结构详情.json --out-dir 识图/结构
-#    装饰用 cad_descriptive_geometry.sh、安装用 cad_mep_geometry.sh、幕墙用 cad_curtain_wall_geometry.sh
-# 2) 契约 → 计划口径工程量
 python3 scripts/cad_qto_bridge.py 识图/结构 -o quantities.json --xlsx 核对清单.xlsx
 ```
+识图用 `cad-file-reader`：先 `cad_scan.sh 图.dwg --detail-json 详情.json` 出详情，
+再按专业跑 `cad_structural_geometry.sh` / `cad_descriptive_geometry.sh` /
+`cad_mep_geometry.sh` / `cad_curtain_wall_geometry.sh`。整套图纸先用 `cad-suite` 批量跑。
 
 整套图纸先用 `cad-suite` 批量跑一遍，再让 `cad_qto_bridge.py` 指向其输出目录。
 
@@ -185,9 +167,7 @@ python3 scripts/cad_qto_bridge.py 识图/结构 -o quantities.json --xlsx 核对
 ### 第 4 步 生成四级计划
 
 ```bash
-python3 scripts/plan_engine.py 项目配置.json -o 工期计划.xlsx
-python3 scripts/plan_engine.py 项目配置.json --asof 2027-07-01 -o 工期计划.xlsx   # 指定编制时点
-python3 scripts/plan_engine.py 项目配置.json --level month --asof 2027-07-01      # 只出月计划
+python3 scripts/plan_engine.py 项目配置.json -o 工期计划.xlsx --asof 今日
 ```
 
 输出 9 个页签：总进度计划（横道）、年度计划、月度计划、周计划、日报、里程碑节点（F30218）、节点分级（F30111）、三级节点预警台账、校核。
@@ -200,7 +180,7 @@ python3 scripts/plan_engine.py 项目配置.json --level month --asof 2027-07-01
 1. **专项方案实测**（最准）：方案里的班组人数 × 工序时长 ÷ 班次；
 2. **公司标准节点 / 企业定额**：住宅标准工期 `30+90+20+U×15+n×6+210+30+75`；
 3. **产量定额**：`assets/quota-rates.json` 的 `prod`（㎡/工日、t/工日），`quota_days(qty, key, crew)` 算；
-4. **同类实测锚点**：挂载盘真实计划反推的节拍（大跨公建单体 20 d/层、酒店主楼 11.3 d/层）；
+4. **同类实测锚点**：同类实测样本反推的节拍（大跨公建单体 20 d/层、酒店主楼 11.3 d/层）；
 5. **行业经验值**（最后兜底，必须标注）。
 
 **规范间歇单独叠加，不当工效用**：混凝土养护 7d、底模按强度拆、砌体顶砌 14d、蓄水试验 24h、ALC 安装后 7d 才开槽——这些是 FS 的 lag，只能加不能减。
@@ -211,39 +191,19 @@ python3 scripts/plan_engine.py 项目配置.json --level month --asof 2027-07-01
 **节假日默认只扣春节**，不扣其他法定节日——工地除春节外基本连续施工，
 元旦/清明/劳动/端午/中秋/国庆至多休一天，按全部法定节假日排会把工期算长得不真实。
 
-`assets/calendar-cn.json` 存了 2026、2027 两年的放假区间（带节日名称）与调休补班日，
-按 `holiday_policy` 取用：
-
-| 取值 | 含义 | 用在哪 |
-|---|---|---|
-| `spring_festival_only`（默认） | 只把春节整段当停工 | 绝大多数国内项目 |
-| `all_national` | 全部法定节假日都停 | 政府重点管控期、合同约定必须停 |
-| `none` | 一天不扣 | 合同约定连续施工 |
-
-配置里的 `holidays` 仍作项目自定停工区间叠加（春节放假两周、雨季、政策性停工）；
-`"use_national_calendar": false` 则连春节日历也不读，只管项目自定区间。
-调休补班的周末在默认与 all_national 两档下都算工作日。
-
-```bash
-python3 scripts/calendar_cn.py --year 2028                     # 某年工作日与月度分布
-python3 scripts/calendar_cn.py --from 2027-02-01 --to 2027-03-01
-python3 scripts/calendar_cn.py --check                         # 数据自检
-```
+`assets/calendar-cn.json` 存 2026、2027 的放假区间与调休补班日，按 `holiday_policy` 取用：
+`spring_festival_only`（默认，只停春节）｜`all_national`（政府重点管控、合同约定必须停）｜
+`none`（合同约定连续施工，一天不扣）。配置的 `holidays` 仍作项目自定停工叠加；
+调休补班日在默认与 all_national 两档下都算工作日。查某年日历：`calendar_cn.py --year 2028`。
 
 缺年份不猜数：区间里有未录入年份时，输出会明确写"按纯周末估算"，`import_plan.py --check`
 的问题说明里也会注明口径。每年 11 月国务院公布次年安排后，往 `calendar-cn.json`
 加一个年份节点（`start/end/name`）即可，不用改代码。
 
-**ALC 墙板的工艺间隔不靠记**，写在 `assets/alc-params.json` 里，来源是某项目三份
-ALC 专项方案与某安置区交底：
-
-| 项 | 值 | 依据 |
-|---|---|---|
-| 安装到开槽 | 7 天 | 方案「安装完成 7 天后方可开洞」；「嵌缝材料达设计强度，常温不少于 7d」 |
-| 安装到拆木楔 | 7 天 | 质量通病表「木楔必须安装完成 7d 后拆除」 |
-| 板材陈化 | ≥14 天 | 进场前，厂家责任 |
-| 生产到上墙 | ≥28 天 | 材料计划必须提前 28 天锁定排产 |
-| 导墙强度 | ≥90% | 未达强度不许上板 |
+**ALC 墙板的工艺间隔不靠记**，写在 `assets/alc-params.json` 里（来源：三份 ALC 专项方案
+与同类项目交底）：安装→开槽 7 天（嵌缝达设计强度，常温不少于 7d）、安装→拆木楔 7 天
+（质量通病表）、板材陈化 ≥14 天（进场前，厂家责任）、生产→上墙 ≥28 天（材料计划提前
+锁定排产）、导墙强度 ≥90%（未达不许上板）。
 
 配置写 `"wall_system": "alc"` 时，机电开槽与二次结构之间自动按 `FS+7` 挂接。
 **ALC 安装工效（㎡/工日）三份方案都没给**，库里的值是空的，引擎会打印
@@ -259,32 +219,17 @@ ALC 专项方案与某安置区交底：
 有了台账，改一处全都动。
 
 ```bash
-# ① 建台账：全生命周期唯一数据源（一次建好，后面都从它派生）
-python3 scripts/ledger.py 项目配置.json -o 任务台账 --asof 2027-12-01 --format json,xlsx
-
-# ② 周计划两式：
-#    三周滚动（看趋势、对账用）
-python3 scripts/rolling.py 任务台账.json --week 2027-12-01 -o 周计划滚动.xlsx
-#    考核表（签字用，本机某项目样张口径：序号/计划内容/工程量/资源配置/计划时间/
-#    实际时间/责任人/滞后原因及纠偏措施）
-python3 scripts/rolling.py 任务台账.json --week 2027-12-01 --style cec -o 周计划考核.xlsx
-#    加 --docx 同时出 Word：一个文件里放"上周考核 + 本周计划"两张表，
-#    带编制人/审核人/审批人落款，A3 横向，可直接打印签发
-python3 scripts/rolling.py 任务台账.json --week 2027-12-01 --style cec --docx \
-        --project "项目全称" --building "地块一1#楼" -o 周计划考核.xlsx
-
-# ③ 月计划：本月计划 + 上月完成情况（含偏差天数、结论）
-python3 scripts/rolling.py 任务台账.json --month 2027-12 -o 月计划.xlsx
-
-# ④ 日报：当日作业面 + 实际填报栏（黄底四栏，现场只填这四格）
-python3 scripts/rolling.py 任务台账.json --day 2027-12-01 -o 日报.xlsx
-
-# ⑤ 日报填完回写台账（只认任务编号，不按名称模糊匹配），之后再出周/月计划就是新数据
-python3 scripts/rolling.py 任务台账.json --fill 日报-已填.xlsx
-
-# ⑥ 联动校验：七项全 PASS 才算四级计划+专项计划+节点真的挂在一起
-python3 scripts/link_check.py 项目配置.json --asof 2027-12-01 --push E04_1@F1:10
+python3 scripts/ledger.py 项目配置.json -o 任务台账 --asof 日期 --format json,xlsx   # ① 建台账
+python3 scripts/rolling.py 任务台账.json --week 日期 -o 周计划滚动.xlsx                # ② 三周滚动式
+python3 scripts/rolling.py 任务台账.json --week 日期 --style cec --docx -o 周计划考核   # ② 考核表式（可签发）
+python3 scripts/rolling.py 任务台账.json --month 日期 -o 月计划.xlsx                   # ③ 月计划
+python3 scripts/rolling.py 任务台账.json --day 日期 -o 日报.xlsx                       # ④ 日报
+python3 scripts/rolling.py 任务台账.json --fill 日报-已填.xlsx                         # ⑤ 回写台账
+python3 scripts/link_check.py 项目配置.json --asof 日期 --push 编号:天数               # ⑥ 联动八项校验
 ```
+
+考核表式的列：序号／计划内容／工程量／资源配置／计划时间／实际时间／责任人／滞后原因及纠偏措施。
+`--docx` 出一个文件两张表（上周考核 + 本周计划），带编制/审核/审批落款，A3 横向可直接签发。
 
 台账状态口径（不许美化）：
 | 情况 | 状态 | 滞后天数 |
@@ -298,39 +243,26 @@ python3 scripts/link_check.py 项目配置.json --asof 2027-12-01 --push E04_1@F
 「待核实」不是「已滞后」。没填报不等于滞后，把"没填"当"滞后"是伪造进度。
 只有现场给了实际开始日、且已过计划完成日，才判「已滞后」。
 
-台账页附「联动索引」：每个视图各收录哪些任务编号，用来对账有没有漏项。
-台账另附「劳动力校核」页：按 `所需人数 = 工程量 ÷ (工效 × 工期 × 0.9)` 反算人数，
-与计划班组并列，分「人数不足／偏多／匹配」。校核不起作用的情形要写清：
+台账页附「联动索引」（每个视图各收录哪些编号，用来查漏项）与「劳动力校核」页
+（`所需人数 = 工程量 ÷ (工效 × 工期 × 0.9)` 反算，与计划班组并列分「不足／偏多／匹配」）。
 
-- 只校核"有工程量 + 有人工工效 + 有工期"的任务；无量的一律进"未校核"，**未校核不等于合格**；
-- 机械产能（如挖机 m³/台班）不参与人工校核，模板该任务标 `"prod_basis": "机"`；
-- 若全表无一匹配，先怀疑工效口径与班组口径不同源（单工种理论值 vs 综合班组），
-  不要直接据此增减人——页面会自动打这行警告。
+校核三条边界：只校核"有量 + 有人工工效 + 有工期"的任务，无量进"未校核"，**未校核不等于合格**；
+机械台班产能（挖机 m³/台班、桩机 根/台班）标 `"prod_basis": "机"`，不参与人工校核；
+若全表无一匹配，先怀疑口径不同源——`prod` 是**综合班组每人每工日**完成量（已含钢筋/模板/混凝土
+等配合工种折算），`crew` 就得填综合班组人数。拿"抹灰 30㎡/工日"这种单工种数去比，必然算出
+"人数严重不足"，那是口径错，不是人配错。出现"人数不足"就得加人或顺延，不能只改表不改人。
 
-工程量单位由 `qty_key` 决定（`plan_engine.QTY_UNITS`），不在模板里另填一遍。
-新增量项时必须给该 key 配单位，否则 `prepare()` 直接报「有工程量但无单位」。
-
-**工效口径必须是"综合工效"，不是单工种理论值。**
-模板 `prod` 指"综合班组每人每工日完成量"（已含钢筋、模板、混凝土等配合工种折算），
-所以 `crew` 填综合班组人数才对得上。拿"抹灰 30㎡/工日"这种单工种数去比综合班组，
-必然算出"人数严重不足"或"严重偏多"，全表无一匹配——那是口径错，不是人配错。
-机械台班产能（挖机 m³/台班、桩机 根/台班）标 `"prod_basis": "机"`，不参与人工校核。
-改过量或改过工期后，重跑 `ledger.py` 看「劳动力校核」页：出现"人数不足"就得加人或顺延，
-不能只改表不改人。
+工程量单位由 `qty_key` 决定（`plan_engine.QTY_UNITS`），新增量项必须配单位，
+否则 `prepare()` 报「有工程量但无单位」。
 
 ### 第 6 步 出网络图（先转双代号，再画）
 
 ```bash
-# ① 单代号逻辑 → 双代号结构 + 逻辑自检 + 逻辑关系表（报审必附）
-python3 scripts/aoa.py 项目配置.json --out 网络结构.json --table 逻辑关系表.xlsx
-
-# ② 出图
-python3 scripts/network_diagram.py 项目配置.json -o 网络图.svg --xlsx 网络参数表.xlsx
-python3 scripts/network_diagram.py 配置.json -o 网络图.svg --show-ff     # 需要看自由时差时才开
-python3 scripts/network_diagram.py 配置.json -o 网络图.svg --style list  # 旧的两栏式，仅汇报逐条念时用
-python3 scripts/network_diagram.py 配置.json -o 网络图.svg --order chapter  # 按 WBS 分部排行（默认按楼栋成组）
-python3 scripts/network_diagram.py 配置.json -o 网络图.svg --show-dur    # 箭尾下标工期天数
+python3 scripts/aoa.py 项目配置.json --out 网络结构.json --table 逻辑关系表.xlsx   # ① 转双代号+自检
+python3 scripts/network_diagram.py 项目配置.json -o 网络图.svg --xlsx 网络参数表.xlsx  # ② 出图
 ```
+出图常用开关：`--show-ff`（露自由时差）、`--order chapter`（按分部排行，默认按楼栋成组）、
+`--show-dur`（箭尾标工期）、`--style list`（旧两栏式，只在汇报逐条念时用）。
 
 **网络图的灵魂是逻辑，不是线条。** 先由 `aoa.py` 做真正的双代号转换：
 每项工作建起止节点、能复用的节点就复用、多紧前的汇合点按需加虚箭线、
@@ -346,7 +278,7 @@ python3 scripts/network_diagram.py 配置.json -o 网络图.svg --show-dur    # 
 输出**双代号时标网络计划图**（SVG）+ 六参数表 + 关键线路页 + 虚工作表 + 逻辑关系表。
 楼层级任务自动折叠为分部级，符合"总计划到分部"的深度要求。
 
-**默认按本机样张画（`--style zebra`）**：没有左侧明细列，工序名从箭尾起贴在箭线上、
+**默认按默认版式画（`--style zebra`）**：没有左侧明细列，工序名从箭尾起贴在箭线上、
 工期数字在箭尾下方、节点编号在圆圈右上斜角、虚工作竖直细虚线、等距竖时间网格、
 上下双日历轴、右下角图签。这是"看起来像工程网络图"的关键。
 
@@ -368,19 +300,12 @@ python3 scripts/network_diagram.py 配置.json -o 网络图.svg --show-dur    # 
 | 资源直方图 | 每天要多少人、峰值多高、能不能错峰 | `resource_plan.py --balance` |
 
 ```bash
-# 单代号（班组交底、讲搭接用；总计划先 --fold）
-python3 scripts/aon_diagram.py 配置.json -o 单代号图.svg --fold --layout 坐标.json
-python3 scripts/aon_diagram.py 配置.json -o 单代号图.svg --html 拖拽.html   # 可选
-
-# 前锋线（例会用）
-python3 scripts/progress_front.py 配置.json --check 2026-11-30 \
-        --actual 实际进展.xlsx -o 前锋线.svg --xlsx 前锋线台账.xlsx
-python3 scripts/progress_front.py 配置.json --check 2026-11-30 --window 45 \
-        --pct "主体结构4层=0.6" -o 前锋线.svg
-
-# 资源直方图
-python3 scripts/resource_plan.py 配置.json -o 资源图.svg --xlsx 资源计划.xlsx --balance
+python3 scripts/aon_diagram.py 配置.json -o 单代号图.svg --fold --layout 坐标.json    # 单代号
+python3 scripts/progress_front.py 配置.json --check 检查日 --actual 实际进展.xlsx -o 前锋线.svg  # 前锋线
+python3 scripts/resource_plan.py 配置.json -o 资源图.svg --xlsx 资源计划.xlsx --balance  # 资源图
 ```
+单代号加 `--html 拖拽.html` 出可拖拽版；前锋线缺完成率时手给 `--pct "任务=0.6"` 或 `--done`，
+窗口用 `--window 45`；资源图 `--balance` 才出削峰建议。
 
 **前锋线唯一必须记牢的一条**：已完成的工作按"实际完成日 − 计划完成日"算滞后，
 不能按"检查日 − 计划完成日"——后者会把 3 月就完工的活算成滞后 150 天，整张图全红。
@@ -404,9 +329,8 @@ python3 scripts/resource_plan.py 配置.json -o 资源图.svg --xlsx 资源计�
 
 ```bash
 python3 scripts/special_plans.py 项目配置.json -o 专项计划 -d 交付目录
-python3 scripts/special_plans.py 配置.json -o 专项计划 --only 试验,方案,物资
-python3 scripts/special_plans.py 配置.json -o 专项计划 --format xlsx   # 只出 Excel，供滚动更新
 ```
+`--only 试验,方案,物资` 只出某几类；`--format xlsx` 只出 Excel 供滚动更新。
 
 | 计划 | 表单 | 行数 | 日期锚点 |
 |---|---|---|---|
@@ -438,28 +362,22 @@ python3 scripts/special_plans.py 配置.json -o 专项计划 --format xlsx   # �
 同一次 CPM 结果可出六种形式，日期同源，不得各算各的：
 
 ```bash
-# 一次出全套（docx 横道图 + docx 数据表 + docx 手册表单 + xlsx + MS Project xml + csv + 网络图 svg）
-python3 scripts/export_formats.py 项目配置.json -o 交付目录 --format all
-
-# 单独要某一种
-python3 scripts/export_formats.py 配置.json -o 总进度计划.docx  --format docx        # Word 横道图（A3 横向）
-python3 scripts/export_formats.py 配置.json -o 计划表.docx      --format docx-table  # Word 文字表格（内部明细）
-python3 scripts/export_formats.py 配置.json -o 上报计划.docx    --format docx-form   # Word 手册表单（F30111 表式）
-python3 scripts/export_formats.py 配置.json -o 进度计划.xml     --format mspdi       # MS Project
-python3 scripts/export_formats.py 配置.json -o 进度计划.csv     --format csv
-python3 scripts/export_formats.py 配置.json -o 月计划.docx --format docx --level month --asof 2027-07-01
+python3 scripts/export_formats.py 项目配置.json -o 交付目录 --format all   # 全套一次出
+python3 scripts/export_formats.py 配置.json -o 出件 --format docx          # 单出一种
 ```
+`--format` 取值：`docx`（横道图表）｜`docx-table`（文字明细表）｜`docx-form`（手册表单式）｜
+`mspdi`（Project XML）｜`csv`｜`xlsx`｜`all`。加 `--level month --asof 日期` 可只出某一级。
 
 | 格式 | 适用场合 | 限制 |
 |---|---|---|
 | Word 横道图 | 报甲方/监理、盖章签字、进方案文本 | 表格形式，改数需重跑；列多时字号压到 7.5pt |
 | Word 数据表 | 附在施工组织设计、技术交底 | 无横道色块，含内部字段（紧前、总时差） |
 | Word 手册表单 | **按公司表式上报**（中国建筑 项目管理表格／表格编号／共 X 页） | 列固定 8 列，只露手册要求的字段 |
-| MS Project（MSPDI `.xml`） | 交给用 Project 管理的一方做资源与基线 | 本机不写二进制 `.mpp`，Project 打开后另存 |
+| MS Project（MSPDI `.xml`） | 交给用 Project 管理的一方做资源与基线 | 本技能不写二进制 `.mpp`，Project 打开后另存 |
 | Excel | 内部滚动更新、按月按周改；含"销项跟踪"页，照现场分析表样式 | — |
 | CSV | 导入其他系统、批量核对 | — |
 
-Word 横道图比旧版多一列**备注**（来自本机「周（月）进度计划示范表」与「节点计划横道表」），
+Word 横道图比旧版多一列**备注**（参考「周（月）进度计划示范表」与「节点计划横道表」），
 图例改为"图例／关键工作／非关键工作／停工节假日／空白＝未安排"。
 Excel「销项跟踪」页照《某会展类项目剩余工作计划》样式：左任务属性、中逐日状态矩阵、
 右滚动计划，表头上方一行颜色图例，只列剩余工作。
@@ -472,8 +390,7 @@ Project 文件的两处关键处理：`holidays` 写成**日历例外**（否则
 ### 第 9 步 出周报月报
 
 ```bash
-python3 scripts/make_reports.py 项目配置.json --date 2027-07-15 -o 周月报.xlsx
-python3 scripts/make_reports.py 项目配置.json --date 2027-07-15 --actual 实际完成.json
+python3 scripts/make_reports.py 项目配置.json --date 日期 -o 周月报.xlsx
 ```
 
 周报按 F30205 五块结构、月报按 F30207 进度部分 + F30217 预警灯。**没有实际数据时实际列留空，不预先填 100%**。
@@ -485,13 +402,10 @@ python3 scripts/make_reports.py 项目配置.json --date 2027-07-15 --actual 实
 交付前还要过两道**机器校验**，缺一道就可能交出"看着对、打出来废"的东西：
 
 ```bash
-# ① 排版几何：纸张/列宽/行高/字号 → 直接算页数、超宽、断页、表头是否重复
-python3 scripts/layout_check.py 交付目录 -o 排版体检报告.xlsx
-#    FAIL 常见三种：表宽超页宽、表只占页宽一半、跨页未设重复表头
-
-# ② 预警规则回归（阈值对不对），带台账时再跑演练验证蓝黄红真能出
-python3 scripts/alert_check.py --ledger 任务台账.json --asof 2027-12-01 -d /tmp/演练
+python3 scripts/layout_check.py 交付目录 -o 排版体检报告.xlsx          # ① 排版几何
+python3 scripts/alert_check.py --ledger 任务台账.json --asof 日期 -d 演练目录  # ② 预警阈值
 ```
+排版 FAIL 常见三种：表宽超页宽、表只占页宽一半、跨页未设重复表头。
 
 **为什么不能拿 HTML 预览当排版验收：** HTML 预览只能证明"数据和样式在"，
 证明不了 A3 横向一页装不装得下。`layout_check.py` 直接读 OOXML 里的
@@ -504,14 +418,10 @@ python3 scripts/alert_check.py --ledger 任务台账.json --asof 2027-12-01 -d /
 用户常常手里已有一版计划，只是格式不对或不信它对。**不要让他重录。**
 
 ```bash
-# ① 先读进来：横道图表格 / 周计划 / Excel / Project XML → 标准任务表
-python3 scripts/import_plan.py 用户计划.xlsx -o plan.json --preview
-python3 scripts/import_plan.py 月计划.docx --table 1 -o plan.json       # Word 里第 2 个表
-python3 scripts/import_plan.py 进度计划.xml --mspdi -o plan.json        # Project 导出的 XML
-python3 scripts/import_plan.py 周计划.xlsx --year 2025 --infer -o plan.json   # 补逻辑关系
-
-# ② 校核逻辑（环、FS 违例、工期与起止不符），不改原件
-python3 scripts/import_plan.py 用户计划.xlsx -o plan.json --check
+python3 scripts/import_plan.py 用户计划.xlsx -o plan.json --preview    # ① 读进来
+python3 scripts/import_plan.py 进度计划.xml --mspdi -o plan.json       # ① Project XML
+python3 scripts/import_plan.py 周计划.xlsx --infer -o plan.json        # ① 补逻辑关系
+python3 scripts/import_plan.py 用户计划.xlsx -o plan.json --check      # ② 校核逻辑，不改原件
 
 # ③ 换成他要的格式
 python3 scripts/import_plan.py 用户计划.xlsx -o plan.json --to-xlsx 标准计划表.xlsx
@@ -536,7 +446,7 @@ python3 scripts/ocr_gantt.py 横道图.jpg --year 2017 --month 11 --dry-run   # 
   是初稿不是结论，必须由项目总工逐条确认；
 - 横道条按整格判定，起止可能差半格；
 - 表头日期按列序号定（第 k 列＝当月第 k 日），表头文字只用来取月份并做一致性校验。
-  样张第 10 列手写成"11.1"（应为 11.10），脚本会把这个矛盾报出来而不是照抄。
+  样本第 10 列手写成"11.1"（应为 11.10），脚本会把这个矛盾报出来而不是照抄。
 
 能力与边界：
 - 认得的输入：`.xlsx/.xlsm`、`.csv`、`.docx` 里的表格、MSPDI `.xml`、**带格线的图片**
@@ -581,11 +491,9 @@ python3 scripts/fill_gantt.py 横道图.xlsx --year 2022 -o plan.json --to-xlsx 
 用户给了施工日志、周计划、例会纪要，想知道"下周该怎么排"：
 
 ```bash
-# 日志 → 实际进展 → 与计划比偏差 → 出调整建议（只建议，不改计划）
-python3 scripts/adjust.py --log 施工日志目录 --plan plan.json --asof 2025-07-20 -o 偏差与建议.xlsx
-python3 scripts/adjust.py --log 5月份施工日志.md -o 日志台账.xlsx      # 只出台账
-python3 scripts/adjust.py --log 日志.xlsx --year 2026 --audit -o 台账.xlsx   # 表格型日志
+python3 scripts/adjust.py --log 施工日志目录 --plan plan.json --asof 日期 -o 偏差与建议.xlsx
 ```
+只出台账省 `--plan`；表格型日志加 `--year 2026`；`--audit` 顺带查日志本身的缺口与笔误。
 
 **日志格式不挑**：`.md/.txt/.xlsx/.xlsm/.csv/.docx` 可以混在同一个目录里一起给。
 字段认同义词——部位写作"施工部位/作业部位/施工区域/作业面/部位"，内容写作
@@ -614,19 +522,11 @@ python3 scripts/adjust.py --log 日志.xlsx --year 2026 --audit -o 台账.xlsx  
 | 某几道工序进场日已定死（业主指定、已开工） | 配置 `pins` | `"pins": {"E11": "2027-08-01"}` |
 
 ```bash
-# 从二次结构起排，起排日 2027-03-01，剔掉前序阶段
 python3 scripts/plan_engine.py 配置.json --from E05 --from-date 2027-03-01 -o plan.json
-
-# 起点也可以写名称关键词（找不到时会列出全部可选工序）
-python3 scripts/plan_engine.py 配置.json --from 二次结构 --from-date 2027-03-01 -o plan.json
-
-# 剪枝后失去约束、但本就该已完成的分部验收，手工排掉
-python3 scripts/plan_engine.py 配置.json --from E05 --from-date 2027-03-01 \
-        --exclude V01,V02 -o plan.json
-
-# 开工日可以是任意日期：历史项目（2023 开工）照样排，日历已录 2020-2027 春节
-python3 scripts/plan_engine.py 配置.json -o plan.json     # start_date 改成 2023-05-10 即可
+python3 scripts/plan_engine.py 配置.json --from 二次结构 --from-date 2027-03-01 \
+        --exclude V01,V02 -o plan.json          # 起点可写名称；--exclude 排掉该已完成的验收
 ```
+开工日任意：改配置 `start_date`（日历已录 2020–2027 春节）即可，2023 开工的历史项目照样排。
 
 **剪枝后必须看这三行输出**，不能只看到"已生成"就走：
 
@@ -715,15 +615,9 @@ python3 scripts/gantt_excel.py plan.json -o 横道图.xlsx --skip-summary  # 去
 | "要资源图 / 每天多少人 / 人太多能不能削峰" | `resource_plan.py --balance` |
 | "要单代号 / 逻辑网络图 / 给班组交底" | `aon_diagram.py --fold`（总计划必加 `--fold`） |
 | "图能不能拖 / 位置不好看" | `aon_diagram.py --html`，拖完 `--layout-in`；时标图不能拖 |
-| "出 Word 版 / 要盖章的计划表" | `export_formats.py --format docx`（横道图）或 `docx-table`（内部明细） |
-| "按公司表式报上去 / 要模板那样的表" | `export_formats.py --format docx-form`（F30111 表式） |
-| "像会上发的那张分析表 / 剩余工作销项" | `export_formats.py --format xlsx`，用「销项跟踪」页 |
+| "出 Word / 盖章 / 按公司表式报 / 要分析表 / 要 mpp" | `export_formats.py --format docx\|docx-table\|docx-form\|xlsx\|mspdi`；全套用 `all` |
 | "要跟那个网络图一个样" | `network_diagram.py`（默认 `--style zebra`），先对 `references/版式参考.md` |
-| "要 Project 文件 / 发 mpp 给我" | `export_formats.py --format mspdi`，说明需在 Project 里另存为 .mpp |
-| "全部格式都来一份" | `export_formats.py --format all -o 目录` |
-| "出明年 / 下个月的进度计划" | `plan_engine.py --level year/month --asof 日期` |
-| "这周的周计划" | `plan_engine.py --level week --asof 日期` |
-| "今天的日报" | `plan_engine.py --level day --asof 日期` |
+| "出年/月/周计划、今天的日报" | `plan_engine.py --level year\|month\|week\|day --asof 日期` |
 | "周报 / 月报" | `make_reports.py --date 日期` |
 | "按图纸算工期" | 先 `cad-file-reader` 出契约 → `cad_qto_bridge.py` → `plan_engine.py` |
 | "接着往下排 / 只排剩下的 / 从二次结构开始排 / 主体已经封顶了" | `plan_engine.py --from E05 --from-date 日期`（见 `references/任意起点与开工日.md`） |
@@ -758,48 +652,18 @@ python3 scripts/gantt_excel.py plan.json -o 横道图.xlsx --skip-summary  # 去
 
 ## 六、脚本
 
-| 脚本 | 作用 | 关键参数 |
-|---|---|---|
-| `intake.py` | 编制深度探针：判 dates/quantity、查识图底座与图纸、可自动装 cad-file-reader | `--ask`、`--need`、`--drawings`、`--install`、`--out` |
-| `modules.py` | 13 类业态移交节点：列清单、按业态导出节点表、与总计划/三级节点做落实对照 | `--list`、`--biz`、`--out`、`--format`、`--audit`、`--ledger`、`--nodes` |
-| `parse_modules.py` | 把知识库 13 张节点模板解析成 `assets/modules/*.json`（改了源表才需重跑） | 无参数 |
-| `cli.py` | 统一命令行外壳：异常收成中文＋固定退出码（0 成功／2 输入不可用／3 环境缺件） | 被各脚本 `run(main)` 调用 |
-| `test_regression.py` | 回归用例：配置校验、负时差阻断、数据正确性、业态资产 | `-v` |
-| `plan_engine.py` | WBS + CPM + 四级计划 xlsx；`-o *.json` 或 `--json` 另出 plan.json；可从任意工序起排；骨架可换成用户自编的（`--template` 或配置里写 `template`） | `--asof`、`--level`、`--template`、`--nodes`、`--json`、`--from`、`--from-date`、`--exclude` |
-| `plan_adapter.py` | **一个入口把任意输入转成任意类型**：配置/plan.json/任意计划表 → json/gantt/network/aon/front/resource/owner/master | `--as`、`--map`、`--check`、`--fold`、`--keep` |
-| `export_formats.py` | Word 横道图/数据表/手册表单、MS Project XML、CSV、一键全套 | `--format`、`-o`、`--level`、`--page`、`--detail` |
-| `zebra_net.py` | 斑马梦龙式双代号时标网络图渲染（被 network_diagram 调用） | `render(tasks, tc, cfg, start, show_ff=…)` |
-| `docx_writer.py` | 极简 OOXML 写出（被 export_formats 调用，不单独用） | 类 `Docx` |
-| `tracking_xlsx.py` | 剩余工作销项跟踪表（对本机分析表样式） | `days`、`plan_shade`、`include_tail` |
-| `ocr_gantt.py` | 图片横道图 → 标准任务表 + 时标网络图（扫格线定行列、逐格找横道条、Vision OCR 贴文字） | `--year`（必填）、`--month`、`--format xlsx,svg,json`、`--dry-run` |
-| `spt_probe.py` | 品茗进度计划 `.spt` 只读探针：项目名/起止/是否网络图版式/两级任务序列，未解字段单列 | 目录或文件、`--recursive`、`--json`、`--csv`、`--xlsx` |
-| `verify_formats.py` | 跨格式日期一致性核对（交付前必跑） | 目录或 `--xlsx/--docx/--xml/--csv` |
-| `ledger.py` | 任务台账：全生命周期唯一主数据源 + 联动索引页 | `-o`、`--asof`、`--format`、`--actual` |
-| `rolling.py` | 周计划（三周滚动式 / 考核表式）、月计划对照、日报、回写台账 | `--week`、`--style gantt\|cec`、`--month`、`--day`、`--fill`、`-o` |
-| `link_check.py` | 联动八项校验 + 扰动测试（改计划后必跑） | `--asof`、`--push 编号:天数`、`--no-push`、`--json` |
-| `nodes.py` | 三级节点清单 → 级别回写 + 预警台账（施工管理手册 2024 版 3.4.3.2）；含提前期前推 | `-o`、`--asof`、`--check`、`--nodes`、`--ledger` |
-| `layout_check.py` | 排版几何校验：由 OOXML 反算页数、超页宽、断页、重复表头（交付前必跑） | 目录或文件、`-o` |
-| `alert_check.py` | 预警阈值回归（0/10/11/29/30/31 天边界）+ 演练出蓝黄红 | `--ledger`、`--asof`、`-d` |
-| `docx_preview.py` | Word 版式复核：docx → HTML（只读，不交付） | `-o`、`--max-rows` |
-| `xlsx_preview.py` | Excel 版式复核：xlsx → HTML（只读，不交付） | `-o`、`--max-rows`、`--max-cols` |
-| `network_diagram.py` | 双代号网络图 SVG + 六参数 xlsx | `-o`、`--xlsx`、`--style`、`--show-ff` |
-| `aon_diagram.py` | 单代号逻辑网络图（一框一工作、箭线标 FS/SS+lag、关键线路红粗、虚拟 S/E） | `-o`、`--fold`、`--layout`、`--layout-in`、`--html`、`--no-tf` |
-| `progress_front.py` | 前锋线：检查日进度对比，出时标图（叠折线）+ 台账（逐条滞后与处理建议） | `--check`（必填）、`--actual`、`--pct`、`--done`、`--window`、`--only`、`-o`、`--xlsx` |
-| `resource_plan.py` | 劳动力资源直方图 + 峰值/日均/不均衡系数 + 削峰建议（只用总时差平移） | `--res`、`--balance`、`-o`、`--xlsx` |
-| `aon_edit.py` | 把单代号图打包成可拖拽 HTML（拖完导出坐标，逻辑不变） | 被 `aon_diagram.py --html` 调用 |
-| `plan_io.py` | 统一读计划：配置/plan.json 两种入口、字段别名、日期换算、CPM 补算 | 被上述三个脚本调用 |
-| `aoa.py` | 单代号→双代号、虚工作生成与冗余消除、八项逻辑自检、逻辑关系表 | `--out`、`--table`、`--detail` |
-| `special_plans.py` | 八类专项计划 xlsx + Word 表单 | `-o`、`-d`、`--only`、`--format` |
-| `make_reports.py` | 周报 / 月报（公司表单） | `--date`、`--kind`、`--actual` |
-| `cad_qto_bridge.py` | CAD 契约 → 计划口径工程量 | `-o`、`--xlsx`、`--csv`、`--mapping` |
-| `build_schedule.py` | 楼层 × 工序柱状图（标准式 / 双列式） | `-o`、`--no-fit`、`--style std\|jsl` |
-| `column_chart.py` | 读回楼层×工序柱状图（每工序两列完成日期）→ 台账/汇总/数据体检 | `--sheet`、`-o`、`--json`、`--preview` |
-| `fill_gantt.py` | 填色式横道图 → 标准任务表（读填充色与合并单元格） | `--year`（必填）、`--sheet`、`-o`、`--to-xlsx`、`--preview` |
-| `gantt_excel.py` | Excel 原生横道图三做法：堆积条形图 / 条件格式 / REPT 字符条 | `--style all\|chart\|cf\|bar`、`-o`、`--title`、`--skip-summary`、`--demo` |
-| `check_plan.py` | 计划体检与预警 | `--finish-date`、`-o` |
+40 个脚本，按用途分五组。**只写名字，不写参数**——参数一律 `--help` 现查，
+免得这里的表和代码漂移。全量索引（作用 + 关键参数）见 `references/脚本索引.md`。
 
-全部 `--help` 可查。仅依赖 python3 + openpyxl；Word 由自带的 OOXML 写出器生成，
-**不需要 python-docx / lxml**。
+| 组 | 脚本 |
+|---|---|
+| 编制 | `intake.py` `plan_engine.py` `plan_adapter.py` `plan_io.py` `calendar_cn.py` `modules.py` `build_schedule.py` |
+| 出图 | `network_diagram.py` `zebra_net.py` `aon_diagram.py` `aon_edit.py` `aoa.py` `progress_front.py` `resource_plan.py` `gantt_excel.py` |
+| 交付 | `export_formats.py` `docx_writer.py` `special_plans.py` `make_reports.py` `rolling.py` `ledger.py` `tracking_xlsx.py` |
+| 读入与体检 | `import_plan.py` `check_plan.py` `link_check.py` `nodes.py` `alert_check.py` `verify_formats.py` `layout_check.py` `docx_preview.py` `xlsx_preview.py` `column_chart.py` `fill_gantt.py` `ocr_gantt.py` `spt_probe.py` `adjust.py` |
+| 量与环境 | `cad_qto_bridge.py` `quota_rates`（数据）`cli.py` `test_regression.py` `parse_modules.py` |
+
+仅依赖 python3 + openpyxl；Word 由自带 OOXML 写出器生成，**不需要 python-docx / lxml**。
 
 ## 七、硬规则
 
@@ -844,38 +708,55 @@ python3 scripts/gantt_excel.py plan.json -o 横道图.xlsx --skip-summary  # 去
 
 ## Resources
 
-- `references/版式参考.md`：**先看这个**——网络图／横道图／分析表／表单的版式特征与列结构，一切版式以此为准
-- `references/定额工效与规范工效.md`：**没方案、没日志时靠这个取工效**——方案实测／定额工日（造价与排工期两口径，差 1.5-2.5 倍）／规范强制间歇三条路的边界与公式，自检算例、取数优先级、禁止用法
-- `references/横道图三种做法.md`：Excel 原生横道图三做法（堆积条形图/条件格式/字符条）的对比、教程九招落地情况、六个实测坑（轴语义反、条长多一天、条件格式公式锚点、规则顺序、周末规则误刷、没有依赖箭头）
-- `references/楼层工序柱状图表式.md`：14 份柱状图样本的表式（楼层倒序 × 每工序两列完成日期）、资源按层段配置、2#楼实测滞后（瓷砖 41 天/涂料 108 天）、11 处日期笔误、拒读规则
-- `references/计划样本与品茗文件.md`：计划归档里的样本清单、品茗 `.spt` 逆向结论与 `spt_probe.py` 用法、报建设单位 5 列表式与实测节拍、填色横道图的已知缺口
-- `references/资料到计划.md`：**用户只给几份资料时先查这个**——资料→计划路由矩阵、总计划最小输入、图纸→工程量、实施计划 24 表单与总计划的衍生规则、能力边界
-- `references/项目样本-计划表式.md`：真实计划形态（月计划双表/百分比周计划/楼座日计划）、格式对照表、禁止事项
-- `references/多版本手册对比.md`：上级2023合版/公司2022(作废)/公司2024/上级2026计划指引 的计划层级、编审主体、编制深度差异与冲突取舍
-- `references/13类业态模块计划.md`：**拿公司样本对照时看**（不是必经步骤）——13 类业态节点模块、四级计划编制深度、三级节点判据、模块计划能与不能（实测：住宅 87 节点中仅 30 条带天数约束，工期推不出来）
-- `references/四级计划规范.md`：手册原条款（编制深度、责任人、审批链、三级节点、预警考核、表单编号）
-- `references/三级节点.md`：**定级、提前期、配色唯一口径**——手册 3.4.3.1/3.4.3.2 原文要求、三级划分对照、视觉规范（加粗归级别不归关键线路）、日期来源、C5~C7 校验判据
-- `references/输出格式与交付.md`：六种输出格式对照、Word 横道图版式、手册表单式、销项跟踪表、MSPDI 要点、跨格式一致性、故障排查
-- `references/横道图与网络图.md`：双代号图规则、六参数算法、横道图画法、前锋线、压缩优先序
-- `references/网络图四视图.md`：双代号/单代号/前锋线/资源直方图的分工与口径（前锋线五种状态怎么算、资源峰值与削峰算法、单代号宽度约束、可编辑布局为什么只让拖位置）
-- `references/网络图教程清单.md`：网上讲网络图的四条线路（软件操作/考证口诀/手工画/规范原文）、斑马官方 B 站 6 课逐个验证的链接与能力对照、教程讲了但我们没做的四件事（前锋线绘制/资源图均衡/单代号/拖拽）
-- `references/网络计划逻辑规则.md`：**画网络图前必读**——虚工作的三种必加／三种不许加、冗余判定、SS/FF/SF 进出口、穿插搭接表达、八项自检、常见错误对照
-- `references/专项计划.md`：局三级 20 项专项计划清单、本技能八类的口径与表单、数据红线
-- `references/图纸到工程量.md`：契约字段、识图包路由、工程量→工日→人数→工期换算、红线
-- `references/工序链.md`：楼座、精装房间内、车库、室外、幕墙的标准工序序列与逻辑
-- `references/工期定额与算法.md`：倒排算法、窗口天数、**标准层节拍按图纸判体系**（现浇5-6天／框架装配式8天工序量·实排12-13天／剪力墙装配式8-9天）、装配式与ALC的强制时间间隔、抢工特例（80.5 小时/层）的可用条件、压缩与抢工判据
+先看 `版式参考.md` 与 `脚本索引.md`，其余按场景查。每条前面的粗体是**什么时候读**。
+
+**版式与输出**
+- `references/版式参考.md`：**出图前必读**——网络图/横道图/分析表/表单的版式特征与列结构
+- `references/输出格式与交付.md`：六种输出格式对照、Word 横道图版式、手册表单式、MSPDI 要点、跨格式一致性
+- `references/横道图三种做法.md`：Excel 原生横道图三做法对比、六个实测坑
+- `references/楼层工序柱状图表式.md`：柱状图表式（楼层倒序 × 每工序两列）、资源按层段配置、拒读规则
+
+**网络图**
+- `references/网络计划逻辑规则.md`：**画网络图前必读**——虚工作三种必加/三种不许加、冗余判定、八项自检
+- `references/横道图与网络图.md`：双代号规则、六参数算法、前锋线、压缩优先序
+- `references/网络图四视图.md`：四种图的分工与口径、前锋线五种状态、削峰算法
+- `references/网络图教程清单.md`：网上四条教学线的能力对照、我们没做的四件事
+
+**口径与工期**
+- `references/四级计划规范.md`：手册原条款（编制深度、责任人、审批链、预警考核、表单编号）
+- `references/三级节点.md`：**定级、提前期、配色唯一口径**——三级划分、日期来源、C5~C7 校验
+- `references/多版本手册对比.md`：2022/2023/2024/2026 四版计划口径差异与冲突取舍
+- `references/工期定额与算法.md`：倒排算法、标准层节拍按体系判、装配式/ALC 强制间隔、抢工判据
+- `references/定额工效与规范工效.md`：**没方案没日志时取工效**——三条路的边界、取数优先级、禁止用法
 - `references/劳动力配置.md`：层段 × 工种配置模板与工效校验
 - `references/预警与考核.md`：偏差分级、考核口径、调整规则、奖罚机制
-- `references/表单与编号.md`：公司计划表单编号、月/周报字段
-- `references/三点限制执行方案.md`：`.mpp` 读不了／图片横道图 OCR／节假日日历 三条限制的实测结论、可行路径、验收口径与"不做的事"
-- `references/自定义骨架与任意输入.md`：**用户自带结构/自带表时先看这本**——骨架最小字段表与两个实例、三级节点两种给法、任意表导入与 `--map` 钉列、已修的三个识别坑、`--as` 八种输出对输入的要求、不做的四件事
-- `references/业态适配.md`：**没样本时的参考清单，不是强制模板**——13 类业态节点的两类划分（89% 实体工序 / 11% 管理验收）、按分部归并实测覆盖率 66%（办公 89%→剧院 51%）、`type` 字段不换工序、三条适配路径（调参数／加扩展分部／整份换模板）、各业态缺哪些专业分部、工效取数顺序
-- `references/任意起点与开工日.md`：**接手已开工项目、只排剩余阶段时看**——`--from` 剪枝 / `pins` 锚定 / 改 `start_date` 三种入口的适用场景、剪枝后必须核对的三个数、合同工期为什么按日历天判、历史开工日的日历范围、不做的三件事
-- `assets/modules/`：13 类业态移交节点（2140 条，含管控级别／完成标准／验证资料；由 `parse_modules.py` 从知识库解析）
-- `assets/nodes-residential.json`：住宅三级节点清单（级别、类别、锚定工作、取开始/完成、手册依据）
+- `references/表单与编号.md`：计划表单编号、月/周报字段
+- `references/专项计划.md`：20 项专项计划清单、本技能八类的口径与表单
+
+**输入与适配**
+- `references/资料到计划.md`：**用户只给几份资料时先查**——资料→计划路由矩阵、24 表单衍生规则
+- `references/自定义骨架与任意输入.md`：**用户自带结构/自带表时先看**——最小字段、`--map` 钉列、已修的三个识别坑
+- `references/任意起点与开工日.md`：**接手已开工项目时看**——`--from`/`pins`/`start_date` 三种入口
+- `references/13类业态模块计划.md`：13 类业态节点模块、三级节点判据、能推什么不能推什么
+- `references/业态适配.md`：**没样本时的参考清单，不是强制模板**——两条适配路径、各业态缺哪些分部
+- `references/图纸到工程量.md`：契约字段、识图包路由、量→工日→人数→工期换算
+- `references/工序链.md`：楼座、精装房间内、车库、室外、幕墙的标准工序序列
+
+**样本与限制**
+- `references/计划样本与品茗文件.md`：计划归档样本清单、品茗 `.spt` 逆向结论、报建设单位 5 列表式
+- `references/项目样本-计划表式.md`：真实计划形态（月计划双表/百分比周计划/楼座日计划）、禁止事项
+- `references/三点限制执行方案.md`：`.mpp` 读不了/图片 OCR/节假日日历三条限制的实测结论与验收口径
+
+**查表**
+- `references/脚本索引.md`：40 个脚本的作用与关键参数（`--help` 的静态版）
+- `references/命令速查.md`：主流程各步的完整命令组合
+
+**数据**
+- `assets/modules/`：13 类业态移交节点（2140 条，含级别/完成标准/验证资料）
+- `assets/nodes-residential.json`：住宅三级节点清单（级别、锚定工作、取开始/完成、手册依据）
 - `assets/wbs-template-residential.json`：住宅标准 WBS（五类节点 + 移交，含紧前关系）
-- `assets/project-config-template.json`：项目配置模板
-- `assets/schedule-config-template.json`：柱状图配置模板（26 层 × 11 道精装工序）
+- `assets/project-config-template.json` / `schedule-config-template.json`：项目配置 / 柱状图配置模板
+- `assets/quota-rates.json` / `alc-params.json` / `calendar-cn.json`：产量定额 / ALC 工艺间隔 / 中国节假日
 
 ## 工程文件
 

@@ -3,7 +3,7 @@ name: gongqi-bianpai
 slug: gongqi-bianpai
 displayName: 施工工期编排 · 从合同节点到日周月计划
 summary: "给开工日期、合同工期和图纸工程量，排出可考核的四级计划（总/年/月/周）＋节点台账，出横道图、双代号/单代号网络图（关键线路、六参数）、前锋线与资源图，可导出 Excel、Word、MS Project、CSV；也能反过来把任何一张见过的计划表转成你要的类型。"
-version: 1.3.1
+version: 1.3.2
 platforms: [macos, windows, linux]
 author: lis
 license: CC-BY-NC-SA-4.0（作者本人及作者授权的官方渠道除外：作者在任何机器使用不受限；商用授权仅经作者官方 Pay Skill 渠道提供）
